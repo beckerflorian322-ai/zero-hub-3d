@@ -1,0 +1,412 @@
+<!-- ... existing code ... -->
+      .danger-vignette {
+        animation: pulseDanger 0.7s infinite;
+      }
+
+      /* TikTok-Clip-Flash & Hit-Marker */
+      #hit-flash {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 25;
+        opacity: 0;
+        background: radial-gradient(circle, rgba(255,255,255,0) 45%, rgba(244,63,94,0.45) 100%);
+        transition: opacity 0.12s ease-out;
+      }
+
+      /* Fehler-Fallback falls etwas beim Laden hakt */
+      #runtime-error {
+        display: none;
+        position: fixed;
+        inset: 16px;
+        z-index: 90;
+        background: rgba(127, 29, 29, 0.96);
+        color: #fff;
+        border: 1px solid rgba(254, 202, 202, 0.5);
+        border-radius: 16px;
+        padding: 18px;
+        overflow: auto;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      #runtime-error.show { display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="runtime-error">
+      <div style="font-weight:800;margin-bottom:8px;">ZERO-HUB 3D — Laufzeit-Hinweis</div>
+      <pre id="runtime-error-text" style="white-space:pre-wrap;margin:0;"></pre>
+    </div>
+    <div id="shell" class="relative w-full h-full select-none">
+      <div id="hit-flash"></div>
+      <!-- 3D-Software-Canvas -->
+      <canvas id="viewport"></canvas>
+
+      <!-- Oberes Warp-HUD -->
+<!-- ... existing code ... -->
+          <div id="flex-box" class="space-y-1.5">
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-visit-plot" class="rounded-xl px-2.5 py-1.5 bg-slate-800 border border-slate-600 text-slate-100 font-bold">
+                🏡 Nachbar-Plot besuchen
+              </button>
+              <button id="btn-flex-aura" class="rounded-xl px-2.5 py-1.5 bg-amber-500/20 border border-amber-400/70 text-amber-200 font-bold">
+                ✨ Aura wechseln
+              </button>
+              <button id="btn-emote" class="rounded-xl px-2.5 py-1.5 bg-fuchsia-500/20 border border-fuchsia-400/70 text-fuchsia-200 font-bold">
+                🕺 Flex-Emote
+              </button>
+            </div>
+          </div>
+
+          <div class="text-[10px] text-slate-400 pt-1 border-t border-slate-800">
+<!-- ... existing code ... -->
+        // Portale im Flex-Hub
+        portals: [
+          { id: 'scavenge', label: 'SCAVENGE', x: -5.2, z: -4.8, color: '#f43f5e' },
+          { id: 'arena', label: 'MOG ARENA', x: 5.2, z: -4.8, color: '#22d3ee' },
+          { id: 'bazaar', label: 'BAZAAR', x: 0, z: -6.4, color: '#f59e0b' }
+        ],
+        ripples: [],
+        animTime: 0,
+        emoteTimer: 0,
+        shake: 0
+      };
+
+      // Sicherheitsnetz für Browser-/GitHub-Pages-Laufzeitfehler
+      const runtimeErrEl = document.getElementById('runtime-error');
+      const runtimeErrText = document.getElementById('runtime-error-text');
+      function reportRuntimeError(err) {
+        if (!runtimeErrEl || !runtimeErrText) return;
+        runtimeErrText.textContent = err && err.stack ? err.stack : String(err);
+        runtimeErrEl.classList.add('show');
+      }
+      window.addEventListener('error', (e) => reportRuntimeError(e.error || e.message));
+      window.addEventListener('unhandledrejection', (e) => reportRuntimeError(e.reason));
+
+      // DPI-Skalierung für scharfes Rendering auf Chromebook & Desktop
+      const viewportCanvas = document.getElementById('viewport');
+      function resizeViewport() {
+        if (!viewportCanvas) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(320, window.innerWidth);
+        const h = Math.max(240, window.innerHeight);
+        viewportCanvas.width = Math.round(w * dpr);
+        viewportCanvas.height = Math.round(h * dpr);
+        if (typeof ctx !== 'undefined' && ctx && ctx.setTransform) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
+      resizeViewport();
+      window.addEventListener('resize', resizeViewport);
+
+      // 3D-Projektion (Kamera-Basis für Third-Person & Ego-POV)
+      function project(x, y, z, w, h) {
+        const cam = state.camera || { x: 0, y: 5.2, z: 11.5, yaw: 0, pitch: -0.32 };
+        const dx = x - cam.x;
+        const dy = y - cam.y;
+        const dz = z - cam.z;
+        const cy = Math.cos(cam.yaw || 0), sy = Math.sin(cam.yaw || 0);
+        const rx = dx * cy - dz * sy;
+        const rz0 = dx * sy + dz * cy;
+        const cp = Math.cos(cam.pitch || 0), sp = Math.sin(cam.pitch || 0);
+        const ry = dy * cp - rz0 * sp;
+        const rz = dy * sp + rz0 * cp;
+        if (rz <= 0.35) return null;
+        const fov = Math.min(w, h) * 0.78;
+        return {
+          sx: w * 0.5 + (rx / rz) * fov,
+          sy: h * 0.56 - (ry / rz) * fov,
+          z: rz
+        };
+      }
+
+      function setWarp(id) {
+<!-- ... existing code ... -->
+      function triggerFlash(intensity = 0.75) {
+        const el = document.getElementById('hit-flash');
+        if (!el) return;
+        el.style.opacity = String(Math.min(1, intensity));
+        setTimeout(() => { el.style.opacity = '0'; }, 130);
+      }
+
+      function doAction() {
+        if (state.warp === 'flex') {
+          // Prüfe Portal-Nähe
+          for (const p of state.portals) {
+            if (Math.hypot(state.player.x - p.x, state.player.z - p.z) < 2.2) {
+              setWarp(p.id);
+              return;
+            }
+          }
+          profile.auraIndex = (profile.auraIndex + 1) % AURAS.length;
+          state.emoteTimer = 1.1;
+          saveProfile();
+          toast(`Aura gewechselt: ${AURAS[profile.auraIndex].name}`, AURAS[profile.auraIndex].color);
+          return;
+        }
+// ... existing code ...
+      document.getElementById('btn-flex-aura').addEventListener('click', () => {
+        profile.auraIndex = (profile.auraIndex + 1) % AURAS.length;
+        state.emoteTimer = 1.1;
+        saveProfile();
+        toast(`Aura: ${AURAS[profile.auraIndex].name}`, AURAS[profile.auraIndex].color);
+      });
+      document.getElementById('btn-emote').addEventListener('click', () => {
+        state.emoteTimer = 1.8;
+        beep(640, 0.12, 'triangle', 0.05);
+        toast('Flex-Emote aktiv — Clip-Moment!', '#f472b6');
+      });
+      document.getElementById('btn-upgrade-shop').addEventListener('click', () => {
+// ... existing code ...
+      let hudAccum = 0;
+
+      function update(dt) {
+        state.animTime += dt;
+        if (state.emoteTimer > 0) state.emoteTimer = Math.max(0, state.emoteTimer - dt);
+        if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 2.4);
+
+        let mx = 0, mz = 0;
+        if (state.keys.has('KeyW') || state.keys.has('ArrowUp')) mz -= 1;
+        if (state.keys.has('KeyS') || state.keys.has('ArrowDown')) mz += 1;
+        if (state.keys.has('KeyA') || state.keys.has('ArrowLeft')) mx -= 1;
+        if (state.keys.has('KeyD') || state.keys.has('ArrowRight')) mx += 1;
+// ... existing code ...
+              // Tod in Scavenge Revenge: ungesicherter Stash geht verloren
+              profile.stash = 0;
+              state.player.x = 0; state.player.z = 2.5;
+              state.vibration = 0; state.wormTimer = 0;
+              state.shake = 1.0;
+              triggerFlash(0.95);
+              saveProfile();
+              beep(120, 0.25, 'sawtooth', 0.07);
+              toast('Riesenspinne hat deine Vibration geortet! Stash verloren.', '#ef4444');
+            }
+          }
+
+          // Bodenwurm nach ~30 Sekunden Stand/Lärm
+          if (state.wormTimer >= 30) {
+            profile.stash = 0;
+            state.player.x = 0; state.player.z = 2.5;
+            state.vibration = 0; state.wormTimer = 0;
+            state.shake = 1.0;
+            triggerFlash(1.0);
+            saveProfile();
+            beep(95, 0.35, 'sawtooth', 0.08);
+            toast('Der Bodenwurm hat dich in die Tiefe gezogen! Stash verloren.', '#f59e0b');
+          }
+        }
+// ... existing code ...
+      function drawBox3D(cx, cy, cz, sx, sy, sz, color, stroke, polys, w, h) {
+        const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+        const corners = [
+          [-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+          [-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]
+        ].map(([x,y,z]) => project(cx + x, cy + y, cz + z, w, h));
+        if (corners.some((p) => !p)) return;
+
+        const quads = [
+          [0,1,2,3], [4,5,6,7], [0,1,5,4], [2,3,7,6], [1,2,6,5], [0,3,7,4]
+        ];
+        for (const q of quads) {
+          const pts = q.map((i) => corners[i]);
+          const avgZ = (pts[0].z + pts[1].z + pts[2].z + pts[3].z) / 4;
+          polys.push({ pts, z: avgZ, fill: color, stroke: stroke || 'rgba(2,6,14,0.5)' });
+        }
+      }
+
+      // Roblox-ähnlicher animierter Block-Avatar (Kopf, Visier, Torso, Arme, Beine, Aura-Orbit)
+      function drawRobloxAvatar(x, y, z, yaw, primaryColor, accentColor, auraColor, isMoving, emoteActive, polys, w, h) {
+        const walk = isMoving ? Math.sin(state.animTime * 11) * 0.55 : 0;
+        const bob = isMoving ? Math.abs(Math.cos(state.animTime * 11)) * 0.14 : Math.sin(state.animTime * 2.5) * 0.05;
+        const emoteSpin = emoteActive ? state.animTime * 7 : 0;
+        const rotY = yaw + emoteSpin;
+
+        const toWorld = (lx, ly, lz) => {
+          const c = Math.cos(rotY), s = Math.sin(rotY);
+          return [x + lx * c + lz * s, y + ly + bob, z - lx * s + lz * c];
+        };
+
+        // Beine
+        const lLeg = toWorld(-0.26, 0.45, walk * 0.42);
+        const rLeg = toWorld(0.26, 0.45, -walk * 0.42);
+        drawBox3D(lLeg[0], lLeg[1], lLeg[2], 0.44, 0.9, 0.46, '#1e293b', '#0f172a', polys, w, h);
+        drawBox3D(rLeg[0], rLeg[1], rLeg[2], 0.44, 0.9, 0.46, '#1e293b', '#0f172a', polys, w, h);
+
+        // Torso + Brust-Akzent
+        const torso = toWorld(0, 1.32, 0);
+        drawBox3D(torso[0], torso[1], torso[2], 0.98, 0.98, 0.54, primaryColor, '#0f172a', polys, w, h);
+        drawBox3D(torso[0], torso[1] + 0.12, torso[2], 0.56, 0.34, 0.6, accentColor, auraColor, polys, w, h);
+
+        // Arme (Emote hebt beide Arme hoch!)
+        const armLift = emoteActive ? 0.55 : 0;
+        const lArm = toWorld(-0.74, 1.32 + armLift, -walk * 0.38);
+        const rArm = toWorld(0.74, 1.32 + armLift, walk * 0.38);
+        drawBox3D(lArm[0], lArm[1], lArm[2], 0.42, 0.92, 0.46, primaryColor, '#0f172a', polys, w, h);
+        drawBox3D(rArm[0], rArm[1], rArm[2], 0.42, 0.92, 0.46, primaryColor, '#0f172a', polys, w, h);
+
+        // Kopf + Neon-Visier
+        const head = toWorld(0, 2.18, 0);
+        drawBox3D(head[0], head[1], head[2], 0.76, 0.76, 0.76, '#f1c27d', '#0f172a', polys, w, h);
+        const visor = toWorld(0, 2.24, 0.34);
+        drawBox3D(visor[0], visor[1], visor[2], 0.72, 0.22, 0.16, auraColor, '#ffffff', polys, w, h);
+
+        // Orbitierende Aura-Würfel um den Avatar
+        for (let i = 0; i < 4; i++) {
+          const a = state.animTime * 2.4 + (i * Math.PI) / 2;
+          const ax = x + Math.cos(a) * 1.18;
+          const az = z + Math.sin(a) * 1.18;
+          const ay = 1.25 + Math.sin(state.animTime * 3.5 + i) * 0.45;
+          drawBox3D(ax, ay, az, 0.22, 0.22, 0.22, auraColor, '#ffffff', polys, w, h);
+        }
+      }
+
+      // Animierte Riesenspinne mit 6 Beinen & Glühaugen
+      function drawSpider3D(sp, polys, w, h) {
+        const pulse = Math.sin(state.animTime * 14) * 0.08;
+        drawBox3D(sp.x, 0.52 + pulse, sp.z, 1.45, 0.58, 1.65, '#18181b', '#f43f5e', polys, w, h);
+        drawBox3D(sp.x, 0.62, sp.z + 0.78, 0.85, 0.32, 0.42, '#f43f5e', '#ffe4e6', polys, w, h);
+        for (let side of [-1, 1]) {
+          for (let leg = -1; leg <= 1; leg++) {
+            const swing = Math.sin(state.animTime * 16 + leg * 1.4) * 0.26;
+            drawBox3D(sp.x + side * 1.05, 0.35, sp.z + leg * 0.52 + swing, 0.88, 0.16, 0.18, '#be123c', '#fda4af', polys, w, h);
+          }
+        }
+      }
+
+      // Segmentierter Bodenwurm (steigt auf, wenn der 30s-Timer kritisch wird)
+      function drawWorm3D(px, pz, dangerPct, polys, w, h) {
+        const rise = Math.max(-1.6, (dangerPct - 0.55) * 7.5);
+        for (let i = 0; i < 5; i++) {
+          const ang = state.animTime * 3.2 + i * 0.9;
+          const wx = px + Math.cos(ang) * (0.7 + i * 0.22);
+          const wz = pz + Math.sin(ang) * (0.7 + i * 0.22);
+          const wy = rise + i * 0.55 + Math.sin(state.animTime * 10 + i) * 0.15;
+          const size = 1.25 - i * 0.16;
+          drawBox3D(wx, wy, wz, size, 0.62, size, i === 4 ? '#f59e0b' : '#92400e', '#fde68a', polys, w, h);
+        }
+      }
+
+      function render() {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        ctx.save();
+        if (state.shake > 0) {
+          ctx.translate((Math.random() - 0.5) * state.shake * 18, (Math.random() - 0.5) * state.shake * 18);
+        }
+        ctx.clearRect(-20, -20, w + 40, h + 40);
+
+        // Himmel / Hintergrund
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        if (state.warp === 'scavenge') { bg.addColorStop(0, '#1f0811'); bg.addColorStop(1, '#06070a'); }
+        else if (state.warp === 'arena') { bg.addColorStop(0, '#072238'); bg.addColorStop(1, '#060911'); }
+        else if (state.warp === 'bazaar') { bg.addColorStop(0, '#2a1b07'); bg.addColorStop(1, '#080a0f'); }
+        else { bg.addColorStop(0, '#0f2544'); bg.addColorStop(1, '#060911'); }
+        ctx.fillStyle = bg;
+        ctx.fillRect(-20, -20, w + 40, h + 40);
+
+        const polys = [];
+// ... existing code ...
+        // Warp-spezifische 3D-Objekte
+        if (state.warp === 'flex') {
+          const auraCol = AURAS[profile.auraIndex].color;
+          // Grundstück-Villa, Dach & Zaun-Säulen
+          drawBox3D(0, 0.15, 0, 5.2, 0.3, 5.2, '#1e293b', auraCol, polys, w, h);
+          drawBox3D(0, 1.35, -1.5, 3.2, 2.2, 2.2, '#334155', auraCol, polys, w, h);
+          drawBox3D(0, 2.75, -1.5, 3.6, 0.65, 2.6, auraCol, '#ffffff', polys, w, h);
+          for (const fx of [-2.5, 0, 2.5]) {
+            drawBox3D(fx, 0.65, 2.55, 0.25, 1.2, 0.25, '#475569', auraCol, polys, w, h);
+          }
+          if (profile.neighborVisit) {
+            drawBox3D(-5.8, 1.0, 2.5, 2.6, 2.0, 2.6, '#0ea5e9', '#bae6fd', polys, w, h);
+            drawBox3D(-5.8, 2.35, 2.5, 3.0, 0.6, 3.0, '#38bdf8', '#ffffff', polys, w, h);
+          }
+          for (const p of state.portals) {
+            const floatY = 1.25 + Math.sin(state.animTime * 3 + p.x) * 0.18;
+            drawBox3D(p.x, floatY, p.z, 1.5, 2.3, 0.38, p.color, '#ffffff', polys, w, h);
+            drawBox3D(p.x, 0.15, p.z, 2.0, 0.3, 1.2, '#0f172a', p.color, polys, w, h);
+          }
+        }
+
+        if (state.warp === 'scavenge') {
+          for (const n of state.lootNodes) {
+            if (n.active) {
+              const bob = 0.55 + Math.sin(state.animTime * 4 + n.x) * 0.14;
+              drawBox3D(n.x, bob, n.z, 0.95, 0.95, 0.95, '#fbbf24', '#fef08a', polys, w, h);
+            }
+          }
+          for (const sp of state.spiders) {
+            drawSpider3D(sp, polys, w, h);
+          }
+          // Bodenwurm-Warnring & aufsteigende Segmente
+          const wormPct = state.wormTimer / 30;
+          if (wormPct > 0.35) {
+            drawWorm3D(state.player.x, state.player.z, wormPct, polys, w, h);
+            const wp = project(state.player.x, 0.08, state.player.z, w, h);
+            if (wp) {
+              ctx.strokeStyle = '#f59e0b';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(wp.sx, wp.sy, 20 + (state.wormTimer - 10) * 1.4, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+
+        if (state.warp === 'arena') {
+          // Arena-Pfeiler + animierter Rivale
+          for (const [px, pz] of [[-5.5, -5.5], [5.5, -5.5], [-5.5, 5.5], [5.5, 5.5]]) {
+            drawBox3D(px, 1.8, pz, 0.9, 3.6, 0.9, '#0f172a', '#22d3ee', polys, w, h);
+          }
+          drawRobloxAvatar(
+            state.rival.x, 0, state.rival.z, state.rival.dir > 0 ? Math.PI / 2 : -Math.PI / 2,
+            '#c026d3', '#f0abfc', '#e879f9', true, false, polys, w, h
+          );
+        }
+
+        if (state.warp === 'bazaar') {
+          for (let i = 0; i < profile.shopLevel; i++) {
+            const sx = -4 + i * 2.6;
+            drawBox3D(sx, 0.75, -3.5, 2.0, 1.5, 1.2, '#b45309', '#fde68a', polys, w, h);
+            drawBox3D(sx, 2.05, -3.5, 2.25, 0.35, 1.4, '#10b981', '#a7f3d0', polys, w, h);
+          }
+        }
+
+        // Spieler (nur in 3rd Person sichtbar) als Roblox-Block-Avatar
+        if (state.pov === 'third') {
+          const auraCol = AURAS[profile.auraIndex].color;
+          const isMoving = Math.hypot(state.player.x - state.player.lastX, state.player.z - state.player.lastZ) > 0.004;
+          drawRobloxAvatar(
+            state.player.x, 0, state.player.z, state.player.yaw,
+            '#0284c7', '#38bdf8', auraCol, isMoving, state.emoteTimer > 0, polys, w, h
+          );
+        }
+
+        // Painter's Algorithmus (weiteste zuerst)
+        polys.sort((a, b) => b.z - a.z);
+        for (const p of polys) {
+          ctx.beginPath();
+          p.pts.forEach((pt, i) => {
+            if (i === 0) ctx.moveTo(pt.sx, pt.sy);
+            else ctx.lineTo(pt.sx, pt.sy);
+          });
+          ctx.closePath();
+          ctx.fillStyle = p.fill;
+          ctx.fill();
+          ctx.strokeStyle = p.stroke;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Fadenkreuz in Ego-Perspektive
+        if (state.pov === 'first') {
+          ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(w / 2 - 10, h / 2); ctx.lineTo(w / 2 + 10, h / 2);
+          ctx.moveTo(w / 2, h / 2 - 10); ctx.lineTo(w / 2, h / 2 + 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function loop(now) {
+// ... existing code ...
